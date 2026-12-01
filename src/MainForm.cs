@@ -536,6 +536,9 @@ namespace F99ProManager
             foreach (int sec in KeyDb.SleepSeconds)
                 cmbSleep.Items.Add(sec < 60 ? sec + " s" : (sec % 60 == 0 ? (sec / 60) + " min" : (sec / 60.0).ToString("0.#") + " min"));
             Btn(p, "Applica", 340, 231, 90, (s, e) => DoApplySleep());
+            var lblSys = Lbl(p, "I tasti F1\u2013F12 fanno luminosit\u00e0/volume invece di F1\u2013F12? La tastiera \u00e8 in modalit\u00e0 macOS: " +
+                "premi Fn + W per tornare a Windows.   (Fn + E macOS \u00b7 Fn + Q Android \u00b7 Fn + R Linux)", 446, 229, 700, 36);
+            lblSys.ForeColor = Color.FromArgb(0, 90, 160);
 
             Lbl(p, "Registro (scorri con la rotella o la barra a destra):", 16, 276, 400, 20);
             Btn(p, "Copia registro", 846, 264, 140, (s, e) =>
