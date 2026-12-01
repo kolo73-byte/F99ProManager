@@ -51,7 +51,7 @@ namespace F99ProManager
         private ComboBox cmbLayer, cmbType, cmbValue, cmbMacroMode;
         private KeyboardView kvKeys;
         private Label lblSel, lblPending, lblValue, lblMode, lblParam;
-        private CheckBox chkCtrl, chkShift, chkAlt, chkWin;
+        private CheckBox chkCtrl, chkShift, chkAlt, chkWin, chkFn;
         private NumericUpDown numParam;
         private TextBox txtHex;
         private int selSlot = -1;
@@ -882,7 +882,7 @@ namespace F99ProManager
             cmbLayer = Combo(p, 72, 17, 220);
             cmbLayer.Items.AddRange(new object[] { "1 - Base", "2 - Fn", "3 - Fn 2", "4 - Tap (sperimentale)" });
             cmbLayer.SelectedIndex = 0;
-            cmbLayer.SelectedIndexChanged += (s, e) => { selSlot = -1; RefreshKeysView(); };
+            cmbLayer.SelectedIndexChanged += (s, e) => { selSlot = -1; RefreshKeysView(); UpdateFnState(); };
 
             Btn(p, "Rileggi dalla tastiera", 306, 14, 170, async (s, e) => { if (kb != null) await LoadAll(); });
             Btn(p, "Annulla modifiche del livello", 486, 14, 210, (s, e) =>
@@ -943,6 +943,10 @@ namespace F99ProManager
             chkAlt.Text = "Alt";
             chkWin = Place(p, new CheckBox(), 792, y, 52, 24);
             chkWin.Text = "Win";
+            chkFn = Place(p, new CheckBox(), 980, y, 180, 24);
+            chkFn.Text = "Fn sempre premuto";
+            new ToolTip().SetToolTip(chkFn, "Il tasto fa direttamente la funzione che ha premuto insieme a Fn (presa dal livello Fn)");
+            chkFn.CheckedChanged += (s, e) => { if (!suppress) UpdateFnState(); };
 
             lblMode = Lbl(p, "Modo:", 626, y + 3, 44, 22);
             cmbMacroMode = Combo(p, 672, y, 200);
@@ -967,6 +971,7 @@ namespace F99ProManager
                 380, y + 38, 766, 60).ForeColor = Color.DimGray;
 
             PopulateValues();
+            UpdateFnState();
         }
 
         private int CurLayer { get { return Math.Max(0, cmbLayer.SelectedIndex); } }
@@ -1094,6 +1099,37 @@ namespace F99ProManager
             }
         }
 
+        /// <summary>Funzione del tasto selezionato sul livello Fn (livello 2), oppure null.</summary>
+        private byte[] FnLayerRecord()
+        {
+            byte[] r = Record(pending[1], selSlot);
+            if (r == null) return null;
+            if (r[0] == 0 && r[1] == 0 && r[2] == 0 && r[3] == 0) return null;
+            if (r[0] == 0x0D) return null;
+            return r;
+        }
+
+        private void UpdateFnState()
+        {
+            bool available = CurLayer == 0 && selSlot != KeyDb.FnSlot;
+            chkFn.Visible = available;
+            bool on = available && chkFn.Checked;
+            cmbType.Enabled = cmbValue.Enabled = txtHex.Enabled = !on;
+            chkCtrl.Enabled = chkShift.Enabled = chkAlt.Enabled = chkWin.Enabled = !on;
+            cmbMacroMode.Enabled = numParam.Enabled = !on;
+            if (on && selSlot >= 0)
+            {
+                byte[] f = FnLayerRecord();
+                chkFn.ForeColor = f == null ? Color.Firebrick : Color.FromArgb(0, 100, 0);
+                chkFn.Text = f == null ? "Fn: nessuna funzione" : "Fn → " + KeyDb.ShortDescribe(f[0], f[1], f[2], f[3]);
+            }
+            else
+            {
+                chkFn.ForeColor = SystemColors.ControlText;
+                chkFn.Text = "Fn sempre premuto";
+            }
+        }
+
         private void LoadEditorFromSlot()
         {
             byte[] r = Record(pending[CurLayer], selSlot);
@@ -1144,10 +1180,23 @@ namespace F99ProManager
                     SelectValue(r[3]);
                     break;
             }
+            byte[] fnRec = CurLayer == 0 ? FnLayerRecord() : null;
+            suppress = true;
+            try { chkFn.Checked = fnRec != null && SameRecord(r, fnRec); }
+            finally { suppress = false; }
+            UpdateFnState();
         }
 
         private byte[] BuildRecord()
         {
+            if (chkFn.Visible && chkFn.Checked)
+            {
+                if (pending[1] == null) throw new AulaException("Il livello Fn non \u00e8 stato letto dalla tastiera (serve il cavo USB).");
+                byte[] f = FnLayerRecord();
+                if (f == null) throw new AulaException("Sul livello Fn questo tasto non ha una funzione da copiare.");
+                if (f[0] == 7 && f[3] == 0x04) throw new AulaException("Il ripristino di fabbrica non \u00e8 assegnabile da questa app.");
+                return (byte[])f.Clone();
+            }
             int t = cmbType.SelectedIndex;
             var it = cmbValue.SelectedItem as Item;
             switch (t)
